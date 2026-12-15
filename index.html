@@ -360,6 +360,12 @@ const Cache = {
   }
 };
 
+// [FIXED] แปลงวันที่จาก server (UTC) เป็น yyyy-MM-dd ตามเวลาเครื่อง
+function toLocalDateStr(dateVal) {
+  const d = new Date(dateVal);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function formatThaiDateTime(dateVal, timeVal) {
   if (!dateVal) return "-";
   const d = new Date(dateVal);
@@ -374,7 +380,7 @@ function formatThaiDateTime(dateVal, timeVal) {
 function formatEndDate(dateVal, timeVal, durationVal) {
   const dur = parseFloat(durationVal) || 0;
   if (dur < 24) return ""; // ไม่เกิน 1 วัน → ไม่แสดง
-  const dateStr = String(dateVal).substring(0, 10);
+  const dateStr = toLocalDateStr(dateVal);
   let timeStr = "";
   if (String(timeVal).includes("T")) {
     const t = new Date(timeVal);
@@ -982,7 +988,7 @@ function openEditModal(id) {
   document.getElementById("edit_contact_mobile").value = b.contact_mobile || "";
   document.getElementById("edit_duration").value = String(b.duration || "1");
 
-  const dateStr = String(b.booking_date).substring(0, 10);
+  const dateStr = toLocalDateStr(b.booking_date);
   if (fpEditInstance) { fpEditInstance.destroy(); fpEditInstance = null; }
   fpEditInstance = flatpickr("#edit_booking_date", {
     dateFormat: "Y-m-d",
@@ -1087,8 +1093,8 @@ async function submitEdit() {
 async function acknowledgeJob(id) {
   if(confirm("ยืนยันการรับทราบงานที่มอบหมาย?")) {
     toggleLoad(true, "กำลังส่งการรับทราบ...");
-    await gasPost({ action: "acknowledge_job", booking_id: id, line_user_id: userId, display_name: displayName });
-    alert("ส่งการยืนยันให้ Admin เรียบร้อย");
+    const res = await gasPost({ action: "acknowledge_job", booking_id: id, line_user_id: userId, display_name: displayName });
+    alert(res.success ? "ส่งการยืนยันให้ Admin เรียบร้อย" : (res.msg || res.error || "ทำรายการไม่สำเร็จ"));
     await showHistory();
     toggleLoad(false);
   }
@@ -1139,7 +1145,7 @@ async function submitBooking() {
   const batchId = (selectedDates.length > 1) ? (userId + "_" + Date.now()) : "";
 
   // [MODIFIED] Loop through all selected dates
-  for (let d of selectedDates) {
+  for (let [i, d] of selectedDates.entries()) {
       // Format date manually to YYYY-MM-DD because d is a JS Date object
       const year = d.getFullYear();
       const month = String(d.getMonth() + 1).padStart(2, '0');
@@ -1160,7 +1166,9 @@ async function submitBooking() {
         duration: document.getElementById("duration").value,
         contact_mobile: document.getElementById("contact_mobile").value,
         assign_driver_id: document.getElementById("assign_driver_id").value,
-        batch_id: batchId // Send batch_id
+        batch_id: batchId, // Send batch_id
+        series_index: i + 1,
+        series_total: selectedDates.length
       });
   }
 
@@ -1186,7 +1194,8 @@ await gasPost({ action: "register_driver", line_user_id: userId, mobile_phone: p
 } }
 async function cancelDriverRole() { if(confirm("ยกเลิกบทบาท?")) { toggleLoad(true, "กำลังยกเลิกบทบาท..."); await gasPost({ action: "cancel_driver", line_user_id: userId });
 location.reload(); } }
-async function acceptJob(id) { if(confirm("ยืนยันรับงาน?")) { toggleLoad(true, "กำลังรับงาน..."); await gasPost({ action: "accept_job", booking_id: id, line_user_id: userId, display_name: displayName });
+async function acceptJob(id) { if(confirm("ยืนยันรับงาน?")) { toggleLoad(true, "กำลังรับงาน..."); const res = await gasPost({ action: "accept_job", booking_id: id, line_user_id: userId, display_name: displayName });
+if (!res.success) alert(res.msg || res.error || "รับงานไม่สำเร็จ");
 await showHistory(); } }
 function closeForm() { document.getElementById("formBox").style.display = "none"; }
 
@@ -1195,9 +1204,9 @@ async function acceptSeries(batchId) {
     if(!confirm("ยืนยันรับงานทั้งหมดในชุดนี้?")) return;
     toggleLoad(true, "กำลังรับงานทั้งชุด...");
     
-    await gasPost({ action: "accept_series", batch_id: batchId, line_user_id: userId, display_name: displayName });
+    const res = await gasPost({ action: "accept_series", batch_id: batchId, line_user_id: userId, display_name: displayName });
     
-    alert("รับงานทั้งหมดเรียบร้อย");
+    alert(res.success ? "รับงานทั้งหมดเรียบร้อย" : (res.msg || res.error || "รับงานไม่สำเร็จ"));
     await showHistory();
     toggleLoad(false);
 }
